@@ -643,4 +643,99 @@ public class TestHttp11InputBuffer extends TomcatBaseTest {
             return true;
         }
     }
+
+
+    @Test
+    public void testInvalidContentLength01() {
+        doTestInvalidContentLength(false);
+    }
+
+
+    @Test
+    public void testInvalidContentLength02() {
+        doTestInvalidContentLength(true);
+    }
+
+
+    @Test
+    public void testInvalidContentLength03() {
+        doTestInvalidContentLength(false, "\r");
+    }
+
+
+    @Test
+    public void testInvalidContentLength04() {
+        doTestInvalidContentLength(true, "\r");
+    }
+
+
+    private void doTestInvalidContentLength(boolean rejectIllegalHeaderName) {
+        doTestInvalidContentLength(rejectIllegalHeaderName, "\u0007");
+    }
+
+
+    private void doTestInvalidContentLength(boolean rejectIllegalHeaderName, String invalid) {
+        getTomcatInstance().getConnector().setProperty("rejectIllegalHeaderName", Boolean.toString(rejectIllegalHeaderName));
+
+        String[] request = new String[1];
+        request[0] =
+                "POST /test HTTP/1.1" + SimpleHttpClient.CRLF +
+                "Host: localhost:8080" + SimpleHttpClient.CRLF +
+                "Content-Length: 12" + invalid + "34" + SimpleHttpClient.CRLF +
+                "Connection: close" + SimpleHttpClient.CRLF +
+                SimpleHttpClient.CRLF;
+
+        InvalidClient client = new InvalidClient(request);
+
+        client.doRequest();
+        assertTrue(client.getResponseLine(), client.isResponse400());
+        assertTrue(client.isResponseBodyOK());
+    }
+
+
+    /**
+     * Invalid request test client.
+     */
+    private class InvalidClient extends SimpleHttpClient {
+
+        private final String[] request;
+
+        public InvalidClient(String[] request) {
+            this.request = request;
+        }
+
+        private Exception doRequest() {
+
+            Tomcat tomcat = getTomcatInstance();
+
+            Context root = tomcat.addContext("", TEMP_DIR);
+            Tomcat.addServlet(root, "test", new TesterServlet());
+            root.addServletMappingDecoded("/test", "test");
+
+            try {
+                tomcat.start();
+                setPort(tomcat.getConnector().getLocalPort());
+
+                // Open connection
+                connect();
+
+                setRequest(request);
+                processRequest(); // blocks until response has been read
+
+                // Close the connection
+                disconnect();
+            } catch (Exception e) {
+                return e;
+            }
+            return null;
+        }
+
+        @Override
+        public boolean isResponseBodyOK() {
+            if (getResponseBody() == null) {
+                return false;
+            }
+            return true;
+        }
+    }
 }
